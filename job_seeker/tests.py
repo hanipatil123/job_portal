@@ -406,3 +406,71 @@ class JobSeekerTests(TestCase):
             '_auth_user_id',
             self.client.session
         )
+
+
+    # Regression coverage for integration review (issue #8).
+    def test_expired_job_not_available(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        self.job.application_deadline = timezone.localdate() - timedelta(days=1)
+        self.job.save()
+        self.assertNotIn(self.job, self.client.get(reverse('jobs')).context['jobs'])
+        self.assertEqual(self.client.get(reverse('job_detail', args=[self.job.pk])).status_code, 404)
+        self.client.force_login(self.user)
+        self.profile.resume = 'resumes/test.pdf'
+        self.profile.save()
+        self.assertEqual(self.client.post(reverse('apply', args=[self.job.pk])).status_code, 404)
+        self.assertFalse(Application.objects.filter(job=self.job, applicant=self.user).exists())
+
+    def test_deadline_today_job_available(self):
+        from django.utils import timezone
+
+        self.job.application_deadline = timezone.localdate()
+        self.job.save()
+        self.assertIn(self.job, self.client.get(reverse('jobs')).context['jobs'])
+        self.client.force_login(self.user)
+        self.profile.resume = 'resumes/test.pdf'
+        self.profile.save()
+        self.assertRedirects(self.client.post(reverse('apply', args=[self.job.pk])), reverse('applications'))
+        self.assertTrue(Application.objects.filter(job=self.job, applicant=self.user).exists())
+
+    def test_rejected_employer_job_not_available(self):
+        self.employer.is_rejected = True
+        self.employer.save()
+        self.assertNotIn(self.job, self.client.get(reverse('jobs')).context['jobs'])
+        self.assertEqual(self.client.get(reverse('job_detail', args=[self.job.pk])).status_code, 404)
+        self.client.force_login(self.user)
+        self.profile.resume = 'resumes/test.pdf'
+        self.profile.save()
+        self.assertEqual(self.client.post(reverse('apply', args=[self.job.pk])).status_code, 404)
+        self.assertFalse(Application.objects.filter(job=self.job, applicant=self.user).exists())
+
+    def test_dashboard_application_counters(self):
+        Application.objects.create(job=self.job, applicant=self.user, status='pending')
+        for status in ('shortlisted', 'rejected'):
+            job = Job.objects.create(employer=self.employer, title=status, location='Pune',
+                                     description='Test', requirements='Test')
+            Application.objects.create(job=job, applicant=self.user, status=status)
+        other = User.objects.create_user(username='otherseeker')
+        Application.objects.create(job=self.job, applicant=other, status='pending')
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('dashboard'))
+        for key, expected in {'total': 3, 'pending': 1, 'shortlisted': 1, 'rejected': 1}.items():
+            self.assertEqual(response.context[key], expected)
+        self.assertEqual(len(response.context['apps']), 3)
+
+    def test_company_name_on_job_listing(self):
+        self.assertContains(self.client.get(reverse('jobs')), self.employer.company_name)
+
+    def test_company_name_on_job_detail(self):
+        self.assertContains(self.client.get(reverse('job_detail', args=[self.job.pk])), self.employer.company_name)
+
+    def test_company_name_on_applications(self):
+        Application.objects.create(job=self.job, applicant=self.user)
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse('applications')), self.employer.company_name)
+
+    def test_job_type_filter(self):
+        self.assertIn(self.job, self.client.get(reverse('jobs'), {'type': 'Full Time'}).context['jobs'])
+        self.assertNotIn(self.job, self.client.get(reverse('jobs'), {'type': 'Internship'}).context['jobs'])
