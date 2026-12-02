@@ -381,3 +381,204 @@ class AdminModuleTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+
+    # Issue #10: AI-assisted regression tests
+
+    def test_admin_login_with_valid_credentials(self):
+        response = self.client.post(reverse("portal_admin:login"), {
+            "username": self.admin_user.username,
+            "password": "TestPass123!",
+        })
+        self.assertRedirects(response, reverse("portal_admin:dashboard"))
+        self.assertEqual(self.client.session.get("_auth_user_id"),
+                         str(self.admin_user.pk))
+
+    def test_admin_login_rejects_non_staff_credentials(self):
+        response = self.client.post(reverse("portal_admin:login"), {
+            "username": self.normal_user.username,
+            "password": "TestPass123!",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["error"],
+                         "Invalid credentials or admin access denied.")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_admin_logout_requires_post(self):
+        self.client.force_login(self.admin_user)
+        url = reverse("portal_admin:logout")
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertIn("_auth_user_id", self.client.session)
+        self.assertRedirects(self.client.post(url), reverse("portal_admin:login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_non_staff_cannot_create_category(self):
+        self.client.force_login(self.normal_user)
+        response = self.client.post(reverse("portal_admin:category_add"), {
+            "name": "Unauthorized Category", "description": "Test",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(JobCategory.objects.filter(name="Unauthorized Category").exists())
+
+    def test_guest_cannot_delete_category(self):
+        response = self.client.post(reverse("portal_admin:category_delete", args=[self.category.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(JobCategory.objects.filter(pk=self.category.pk).exists())
+
+    def test_employer_cannot_approve_own_profile(self):
+        self.client.force_login(self.employer_user)
+        response = self.client.post(reverse("portal_admin:approve_employer", args=[self.employer.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.employer.refresh_from_db()
+        self.assertFalse(self.employer.is_approved)
+        self.assertFalse(self.employer.is_rejected)
+
+    def test_non_staff_cannot_delete_job(self):
+        job = self.create_job()
+        self.client.force_login(self.normal_user)
+        response = self.client.post(reverse("portal_admin:job_delete", args=[job.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Job.objects.filter(pk=job.pk).exists())
+
+    def test_invalid_job_status_does_not_change_job(self):
+        job = self.create_job()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:job_change_status", args=[job.pk]),
+                                    {"status": "invalid-status"})
+        self.assertRedirects(response, reverse("portal_admin:jobs"))
+        job.refresh_from_db()
+        self.assertEqual(job.status, "active")
+
+    def test_approval_after_rejection_clears_rejected_flag(self):
+        self.employer.is_rejected = True
+        self.employer.save(update_fields=["is_rejected"])
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:approve_employer", args=[self.employer.pk]))
+        self.assertRedirects(response, reverse("portal_admin:employers"))
+        self.employer.refresh_from_db()
+        self.assertTrue(self.employer.is_approved)
+        self.assertFalse(self.employer.is_rejected)
+
+    def test_rejection_after_approval_clears_approved_flag(self):
+        self.employer.is_approved = True
+        self.employer.save(update_fields=["is_approved"])
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:reject_employer", args=[self.employer.pk]))
+        self.assertRedirects(response, reverse("portal_admin:employers"))
+        self.employer.refresh_from_db()
+        self.assertFalse(self.employer.is_approved)
+        self.assertTrue(self.employer.is_rejected)
+
+    # Issue #10: AI-assisted cross-module integration regression tests
+
+    def test_admin_job_category_persists_on_create_and_edit(self):
+        self.client.force_login(self.admin_user)
+        self.employer.is_approved = True
+        self.employer.save(update_fields=["is_approved"])
+        response = self.client.post(reverse("portal_admin:job_add"), self.job_data())
+        self.assertRedirects(response, reverse("portal_admin:jobs"))
+        job = Job.objects.get(title="Django Developer", employer=self.employer)
+        self.assertEqual(job.category_id, self.category.pk)
+
+        other = JobCategory.objects.create(name="QA Engineering")
+        data = self.job_data("Updated Django Developer")
+        data["category"] = other.pk
+        response = self.client.post(reverse("portal_admin:job_edit", args=[job.pk]), data)
+        self.assertRedirects(response, reverse("portal_admin:jobs"))
+        job.refresh_from_db()
+        self.assertEqual(job.category_id, other.pk)
+        self.assertEqual(job.title, "Updated Django Developer")
+
+    def test_admin_job_form_only_offers_eligible_employers(self):
+        self.client.force_login(self.admin_user)
+        url = reverse("portal_admin:job_add")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["form"].fields["employer"].queryset.filter(
+            pk=self.employer.pk).exists())
+
+        self.client.post(reverse("portal_admin:approve_employer", args=[self.employer.pk]))
+        response = self.client.get(url)
+        self.assertTrue(response.context["form"].fields["employer"].queryset.filter(
+            pk=self.employer.pk).exists())
+
+        self.client.post(reverse("portal_admin:reject_employer", args=[self.employer.pk]))
+        response = self.client.get(url)
+        self.assertFalse(response.context["form"].fields["employer"].queryset.filter(
+            pk=self.employer.pk).exists())
+        response = self.client.post(url, self.job_data())
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("employer", response.context["form"].errors)
+        self.assertFalse(Job.objects.filter(employer=self.employer).exists())
+
+    def test_admin_category_is_available_to_employer_and_saved(self):
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:category_add"), {
+            "name": "QA Shared Category", "description": "Integration test",
+        })
+        self.assertRedirects(response, reverse("portal_admin:categories"))
+        category = JobCategory.objects.get(name="QA Shared Category")
+        response = self.client.post(reverse("portal_admin:approve_employer", args=[self.employer.pk]))
+        self.assertRedirects(response, reverse("portal_admin:employers"))
+
+        self.client.force_login(self.employer_user)
+        url = reverse("employer:add_job")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].fields["category"].queryset.filter(
+            pk=category.pk).exists())
+        data = self.job_data("Employer Integration Job")
+        data.pop("employer")
+        data.pop("status")
+        data["category"] = category.pk
+        response = self.client.post(url, data)
+        self.assertRedirects(response, reverse("employer:dashboard"))
+        job = Job.objects.get(title="Employer Integration Job", employer=self.employer)
+        self.assertEqual(job.category_id, category.pk)
+
+    def test_admin_approval_and_rejection_change_public_job_availability(self):
+        job = self.create_job()
+        detail = reverse("job_detail", args=[job.pk])
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:approve_employer", args=[self.employer.pk]))
+        self.assertRedirects(response, reverse("portal_admin:employers"))
+        self.client.logout()
+        self.assertEqual(self.client.get(detail).status_code, 200)
+        self.assertIn(job, self.client.get(reverse("jobs")).context["jobs"])
+
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:reject_employer", args=[self.employer.pk]))
+        self.assertRedirects(response, reverse("portal_admin:employers"))
+        self.client.logout()
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertNotIn(job, self.client.get(reverse("jobs")).context["jobs"])
+
+    def test_admin_close_and_reopen_change_public_job_availability(self):
+        self.employer.is_approved = True
+        self.employer.save(update_fields=["is_approved"])
+        job = self.create_job()
+        detail = reverse("job_detail", args=[job.pk])
+        status_url = reverse("portal_admin:job_change_status", args=[job.pk])
+        self.assertEqual(self.client.get(detail).status_code, 200)
+        self.client.force_login(self.admin_user)
+        self.assertRedirects(self.client.post(status_url, {"status": "closed"}),
+                             reverse("portal_admin:jobs"))
+        self.client.logout()
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertNotIn(job, self.client.get(reverse("jobs")).context["jobs"])
+
+        self.client.force_login(self.admin_user)
+        self.assertRedirects(self.client.post(status_url, {"status": "active"}),
+                             reverse("portal_admin:jobs"))
+        self.client.logout()
+        self.assertEqual(self.client.get(detail).status_code, 200)
+        self.assertIn(job, self.client.get(reverse("jobs")).context["jobs"])
+
+    def test_deleting_shared_category_preserves_employer_job(self):
+        job = self.create_job()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:category_delete", args=[self.category.pk]))
+        self.assertRedirects(response, reverse("portal_admin:categories"))
+        self.assertFalse(JobCategory.objects.filter(pk=self.category.pk).exists())
+        job.refresh_from_db()
+        self.assertIsNone(job.category_id)
