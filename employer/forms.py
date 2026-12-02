@@ -1,17 +1,17 @@
-
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.db import transaction
+from django.utils import timezone
 
+from portal_admin.models import JobCategory
 from .models import EmployerProfile, Job
+
 
 User = get_user_model()
 
 
-# ==========================================
-# EMPLOYER REGISTRATION FORM
-# ==========================================
+# Employer Registration Form
 
 class EmployerRegistrationForm(UserCreationForm):
 
@@ -22,7 +22,9 @@ class EmployerRegistrationForm(UserCreationForm):
         required=True
     )
 
-    company_email = forms.EmailField(required=True)
+    company_email = forms.EmailField(
+        required=True
+    )
 
     company_phone = forms.CharField(
         max_length=15,
@@ -30,6 +32,7 @@ class EmployerRegistrationForm(UserCreationForm):
     )
 
     class Meta(UserCreationForm.Meta):
+
         model = User
 
         fields = [
@@ -43,11 +46,13 @@ class EmployerRegistrationForm(UserCreationForm):
         ]
 
     def clean_email(self):
+
         email = self.cleaned_data["email"]
 
         if User.objects.filter(
             email__iexact=email
         ).exists():
+
             raise forms.ValidationError(
                 "This email is already registered."
             )
@@ -56,10 +61,13 @@ class EmployerRegistrationForm(UserCreationForm):
 
     @transaction.atomic
     def save(self, commit=True):
+
         user = super().save(commit=False)
+
         user.email = self.cleaned_data["email"]
 
         if commit:
+
             user.save()
 
             EmployerProfile.objects.create(
@@ -72,13 +80,12 @@ class EmployerRegistrationForm(UserCreationForm):
         return user
 
 
-# ==========================================
-# COMPANY PROFILE FORM
-# ==========================================
+# Company Profile Form
 
 class EmployerProfileForm(forms.ModelForm):
 
     class Meta:
+
         model = EmployerProfile
 
         fields = [
@@ -90,6 +97,7 @@ class EmployerProfileForm(forms.ModelForm):
         ]
 
         widgets = {
+
             "company_address": forms.Textarea(
                 attrs={
                     "rows": 3,
@@ -106,9 +114,7 @@ class EmployerProfileForm(forms.ModelForm):
         }
 
 
-# ==========================================
-# POST NEW JOB / EDIT JOB FORM
-# ==========================================
+# Post and Edit Job Form
 
 class JobForm(forms.ModelForm):
 
@@ -122,11 +128,13 @@ class JobForm(forms.ModelForm):
     )
 
     class Meta:
+
         model = Job
 
         fields = [
             "title",
             "company_name",
+            "category",
             "location",
             "job_type",
             "salary",
@@ -142,6 +150,7 @@ class JobForm(forms.ModelForm):
         labels = {
             "title": "Job Title",
             "company_name": "Company Name",
+            "category": "Job Category",
             "location": "Job Location",
             "job_type": "Job Type",
             "salary": "Salary",
@@ -155,6 +164,7 @@ class JobForm(forms.ModelForm):
         }
 
         widgets = {
+
             "title": forms.TextInput(
                 attrs={
                     "placeholder": "e.g. Python Django Developer"
@@ -163,7 +173,13 @@ class JobForm(forms.ModelForm):
 
             "company_name": forms.TextInput(
                 attrs={
-                    "placeholder": "e.g. TechNova Solutions"
+                    "placeholder": "Enter company name"
+                }
+            ),
+
+            "category": forms.Select(
+                attrs={
+                    "class": "form-control"
                 }
             ),
 
@@ -186,7 +202,9 @@ class JobForm(forms.ModelForm):
             ),
 
             "vacancies": forms.NumberInput(
-                attrs={"min": 1}
+                attrs={
+                    "min": 1
+                }
             ),
 
             "qualification": forms.TextInput(
@@ -217,12 +235,55 @@ class JobForm(forms.ModelForm):
             ),
         }
 
+    # Load categories from Admin module
+
+    def __init__(self, *args, **kwargs):
+
+        super().__init__(*args, **kwargs)
+
+        self.fields["category"].queryset = (
+            JobCategory.objects.all().order_by("name")
+        )
+
+        self.fields["category"].empty_label = (
+            "Select Job Category"
+        )
+
+        self.fields["category"].widget.attrs.update({
+            "class": "form-control"
+        })
+
+    # Validate vacancies
+
     def clean_vacancies(self):
+
         vacancies = self.cleaned_data["vacancies"]
 
         if vacancies < 1:
+
             raise forms.ValidationError(
                 "Vacancies must be at least 1."
             )
 
         return vacancies
+
+    # Validate application deadline
+
+    def clean_application_deadline(self):
+
+        deadline = self.cleaned_data.get(
+            "application_deadline"
+        )
+
+        if deadline and deadline < timezone.localdate():
+
+            if (
+                not self.instance.pk
+                or "application_deadline" in self.changed_data
+            ):
+
+                raise forms.ValidationError(
+                    "Application deadline cannot be in the past."
+                )
+
+        return deadline

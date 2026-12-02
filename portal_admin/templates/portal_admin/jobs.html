@@ -1,1 +1,223 @@
-{% extends 'portal_admin/base.html' %}{% block content %}<div class="page-heading"><div><div class="eyebrow">PLATFORM MANAGEMENT</div><h1>Job Postings</h1><p>Manage all opportunities on CareerConnect.</p></div><a class="btn btn-primary" href="{% url 'portal_admin:job_add' %}">+ Add Job</a></div><div class="card table-card"><div class="section-title"><h2>All jobs</h2><span class="pill">Job directory</span></div><div class="table-responsive"><table class="admin-table"><thead><tr><th>Job Title</th><th>Employer</th><th>Category</th><th>Location</th><th>Status</th><th>Actions</th></tr></thead><tbody>{% for job in jobs %}<tr><td><strong>{{ job.title }}</strong></td><td>{{ job.employer.company_name }}</td><td>{{ job.category.name }}</td><td>{{ job.location }}</td><td><span class="pill {% if job.status == 'active' %}pill-success{% else %}pill-muted{% endif %}">{{ job.get_status_display }}</span></td><td class="actions"><a class="btn btn-sm btn-outline" href="{% url 'portal_admin:job_edit' job.pk %}">Edit</a><form method="post" action="{% url 'portal_admin:job_delete' job.pk %}" onsubmit="return confirm('Delete this job posting?');">{% csrf_token %}<button class="btn btn-sm btn-danger" type="submit">Delete</button></form></td></tr>{% empty %}<tr><td colspan="6" class="empty-state">No job postings yet. Add a job to get started.</td></tr>{% endfor %}</tbody></table></div></div>{% endblock %}
+
+{% extends 'portal_admin/base.html' %}
+
+{% block content %}
+
+<!-- PAGE HEADING -->
+<div class="page-heading">
+
+    <div>
+        <div class="eyebrow">
+            PLATFORM MANAGEMENT
+        </div>
+
+        <h1>Job Postings</h1>
+
+        <p>
+            Manage all employer jobs on CareerConnect.
+        </p>
+    </div>
+
+    <a href="{% url 'portal_admin:job_add' %}"
+       class="btn btn-primary">
+        + Add Job
+    </a>
+
+</div>
+
+
+<!-- JOB DIRECTORY -->
+<div class="card table-card">
+
+    <div class="section-title">
+        <h2>All Jobs</h2>
+
+        <span class="pill">
+            Employer Job Directory
+        </span>
+    </div>
+
+    <div class="table-responsive"
+         style="overflow-x:auto;">
+
+        <table class="admin-table">
+
+            <thead>
+                <tr>
+                    <th>Job Title</th>
+                    <th>Employer</th>
+                    <th>Job Type</th>
+                    <th>Location</th>
+                    <th>Status</th>
+                    <th>Visibility</th>
+                    <th>Applicants</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for job in jobs %}
+
+                <tr>
+
+                    <!-- JOB TITLE -->
+                    <td>
+                        <strong>{{ job.title }}</strong>
+                    </td>
+
+                    <!-- EMPLOYER -->
+                    <td>
+                        {{ job.employer.company_name }}
+                    </td>
+
+                    <!-- JOB TYPE -->
+                    <td>
+                        {{ job.job_type }}
+                    </td>
+
+                    <!-- LOCATION -->
+                    <td>
+                        {{ job.location }}
+                    </td>
+
+                    <!-- JOB STATUS -->
+                    <td>
+
+                        {% if job.status == 'active' %}
+
+                        <span class="pill"
+                              style="background:#dff7e9;
+                                     color:#008765;">
+                            Active
+                        </span>
+
+                        {% else %}
+
+                        <span class="pill"
+                              style="background:#ffe1e1;
+                                     color:#d11a1a;">
+                            Closed
+                        </span>
+
+                        {% endif %}
+
+                    </td>
+
+                    <!-- JOB SEEKER VISIBILITY -->
+                    <td>
+
+                        {% if job.status == 'active' and job.employer.is_approved and not job.employer.is_rejected %}
+
+                        <span class="pill pill-success">
+                            Visible
+                        </span>
+
+                        {% else %}
+
+                        <span class="pill"
+                              style="background:#fff3d7;
+                                     color:#a36a00;">
+                            Hidden
+                        </span>
+
+                        {% endif %}
+
+                    </td>
+
+                    <!-- APPLICANTS -->
+                    <td>
+                        <span class="pill">
+                            {{ job.applicant_count }}
+                        </span>
+                    </td>
+
+                    <!-- ACTION BUTTONS -->
+                    <td class="actions">
+
+                        <div style="display:flex;
+                                    gap:8px;
+                                    flex-wrap:wrap;
+                                    min-width:230px;">
+
+                            <!-- EDIT JOB -->
+                            <a href="{% url 'portal_admin:job_edit' job.pk %}"
+                               class="btn btn-sm btn-outline">
+                                Edit
+                            </a>
+
+                            <!-- ACTIVE / CLOSED -->
+                            <form method="POST"
+                                  action="{% url 'portal_admin:job_change_status' job.pk %}">
+
+                                {% csrf_token %}
+
+                                {% if job.status == 'active' %}
+
+                                <input type="hidden"
+                                       name="status"
+                                       value="closed">
+
+                                <button type="submit"
+                                        class="btn btn-sm"
+                                        style="background:#fff3d7;
+                                               color:#956100;
+                                               border:1px solid #edd89d;">
+                                    Close
+                                </button>
+
+                                {% else %}
+
+                                <input type="hidden"
+                                       name="status"
+                                       value="active">
+
+                                <button type="submit"
+                                        class="btn btn-sm btn-primary">
+                                    Activate
+                                </button>
+
+                                {% endif %}
+
+                            </form>
+
+                            <!-- DELETE JOB -->
+                            <form method="POST"
+                                  action="{% url 'portal_admin:job_delete' job.pk %}"
+                                  onsubmit="return confirm('This will permanently delete this job and all its applications. Continue?');">
+
+                                {% csrf_token %}
+
+                                <button type="submit"
+                                        class="btn btn-sm btn-danger">
+                                    Delete
+                                </button>
+
+                            </form>
+
+                        </div>
+
+                    </td>
+
+                </tr>
+
+                {% empty %}
+
+                <tr>
+                    <td colspan="8"
+                        class="empty-state">
+                        No jobs have been posted yet.
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endblock %}

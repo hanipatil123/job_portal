@@ -27,6 +27,8 @@ class EmployerProfile(models.Model):
 
     is_approved = models.BooleanField(default=False)
 
+    is_rejected = models.BooleanField(default=False)
+
     def __str__(self):
         return self.company_name
 
@@ -37,6 +39,7 @@ class EmployerProfile(models.Model):
 
 class Job(models.Model):
 
+    # JOB TYPE
     JOB_TYPE_CHOICES = [
         ("Full Time", "Full Time"),
         ("Part Time", "Part Time"),
@@ -45,12 +48,35 @@ class Job(models.Model):
         ("Remote", "Remote"),
     ]
 
+    # JOB STATUS
+    STATUS_CHOICES = [
+        ("active", "Active"),
+        ("closed", "Closed"),
+    ]
+
+    status = models.CharField(
+        max_length=10,
+        choices=STATUS_CHOICES,
+        default="active"
+    )
+
+    # EMPLOYER CONNECTION
     employer = models.ForeignKey(
         EmployerProfile,
         on_delete=models.CASCADE,
         related_name="jobs"
     )
 
+    # ADMIN CATEGORY CONNECTION
+    category = models.ForeignKey(
+        "portal_admin.JobCategory",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="employer_jobs"
+    )
+
+    # JOB DETAILS
     title = models.CharField(max_length=200)
 
     company_name = models.CharField(
@@ -100,7 +126,9 @@ class Job(models.Model):
 
     requirements = models.TextField()
 
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
 
     def __str__(self):
         return self.title
@@ -140,7 +168,9 @@ class Application(models.Model):
         default="pending"
     )
 
-    applied_at = models.DateTimeField(auto_now_add=True)
+    applied_at = models.DateTimeField(
+        auto_now_add=True
+    )
 
     class Meta:
         constraints = [
@@ -151,4 +181,7 @@ class Application(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.applicant.username} - {self.job.title}"
+        return (
+            f"{self.applicant.username} - "
+            f"{self.job.title}"
+        )

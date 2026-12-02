@@ -11,6 +11,7 @@
 
     <div class="form-card">
 
+        <!-- BACK BUTTON -->
         <a href="{% url 'employer:dashboard' %}"
            class="back-link">
             ← Back to Dashboard
@@ -23,19 +24,22 @@
         <h1>{{ title }}</h1>
 
         <p class="subtitle">
-            {{ subtitle }}
+            {{ subtitle|default:"Fill in the details below." }}
         </p>
 
+        <!-- EMPLOYER FORM -->
         <form method="POST" class="styled-form">
 
             {% csrf_token %}
 
+            <!-- FORM ERRORS -->
             {% if form.non_field_errors %}
                 <div class="form-errors">
                     {{ form.non_field_errors }}
                 </div>
             {% endif %}
 
+            <!-- ALL FORM FIELDS -->
             {% for field in form %}
 
             <div class="form-group">
@@ -44,6 +48,7 @@
                     {{ field.label }}
                 </label>
 
+                <!-- Category dropdown and other fields -->
                 {{ field }}
 
                 {% if field.errors %}
@@ -62,11 +67,13 @@
 
             {% endfor %}
 
+            <!-- SUBMIT BUTTON -->
             <button type="submit"
                     class="btn btn-primary">
-                Save Changes
+                {{ button_text|default:"Save Changes" }}
             </button>
 
+            <!-- CANCEL BUTTON -->
             <a href="{% url 'employer:dashboard' %}"
                class="btn btn-outline">
                 Cancel
