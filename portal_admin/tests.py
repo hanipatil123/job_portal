@@ -1,213 +1,196 @@
-
 from django.test import TestCase
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 
-from .models import JobCategory, Employer, JobPosting
+from .models import JobCategory
+from employer.models import EmployerProfile, Job
 
 
 class AdminModuleTests(TestCase):
 
-    def setUp(self):
+    @classmethod
+    def setUpTestData(cls):
         User = get_user_model()
 
-        self.admin_user = User.objects.create_superuser(
-            username='testadmin',
-            email='testadmin@example.com',
-            password='TestPass123!xyz'
+        cls.admin_user = User.objects.create_superuser(
+            username="testadmin",
+            email="admin@example.com",
+            password="TestPass123!"
         )
 
-        self.normal_user = User.objects.create_user(
-            username='testuser',
-            password='TestPass123!xyz'
+        cls.normal_user = User.objects.create_user(
+            username="testuser",
+            password="TestPass123!"
         )
 
-        self.category = JobCategory.objects.create(
-            name='Python Developer',
-            description='Python jobs'
+        cls.employer_user = User.objects.create_user(
+            username="testemployer",
+            password="TestPass123!"
         )
 
-        self.employer = Employer.objects.create(
-            company_name='Test Company',
-            email='company@example.com'
+        cls.category = JobCategory.objects.create(
+            name="IT & Software",
+            description="Software development jobs"
         )
 
-    # ======================================
-    # 1. ADMIN LOGIN TEST
-    # ======================================
+        cls.employer = EmployerProfile.objects.create(
+            user=cls.employer_user,
+            company_name="Test Company",
+            company_email="company@example.com",
+            company_phone="9876543210",
+            company_address="Pune",
+            company_description="Software company",
+            is_approved=False,
+            is_rejected=False
+        )
+
+    def create_job(self):
+        return Job.objects.create(
+            employer=self.employer,
+            category=self.category,
+            title="Python Developer",
+            company_name="Test Company",
+            location="Pune",
+            job_type="Full Time",
+            salary="40000",
+            description="Python development",
+            requirements="Python and Django",
+            vacancies=1,
+            status="active"
+        )
+
+    def job_data(self, title="Django Developer"):
+        return {
+            "employer": self.employer.pk,
+            "category": self.category.pk,
+            "title": title,
+            "company_name": "Test Company",
+            "location": "Pune",
+            "job_type": "Full Time",
+            "salary": "40000",
+            "experience": "Fresher",
+            "vacancies": 2,
+            "qualification": "Any Graduate",
+            "skills_required": "Python, Django",
+            "description": "Software development",
+            "requirements": "Basic Python knowledge",
+            "status": "active"
+        }
+
+    # Admin authentication
 
     def test_admin_login_page(self):
         response = self.client.get(
-            reverse('portal_admin:login')
+            reverse("portal_admin:login")
         )
         self.assertEqual(response.status_code, 200)
-
-    # ======================================
-    # 2. ADMIN DASHBOARD TEST
-    # ======================================
 
     def test_admin_dashboard(self):
         self.client.force_login(self.admin_user)
 
         response = self.client.get(
-            reverse('portal_admin:dashboard')
+            reverse("portal_admin:dashboard")
         )
-
         self.assertEqual(response.status_code, 200)
-
-    # ======================================
-    # 3. NORMAL USER ACCESS TEST
-    # ======================================
 
     def test_normal_user_cannot_access_dashboard(self):
         self.client.force_login(self.normal_user)
 
         response = self.client.get(
-            reverse('portal_admin:dashboard')
+            reverse("portal_admin:dashboard")
         )
-
         self.assertEqual(response.status_code, 302)
-
-    # ======================================
-    # 4. CATEGORY LIST TEST
-    # ======================================
-
-    def test_category_list(self):
-        self.client.force_login(self.admin_user)
-
-        response = self.client.get(
-            reverse('portal_admin:categories')
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-    # ======================================
-    # 5. APPROVE EMPLOYER TEST
-    # ======================================
-
-    def test_approve_employer(self):
-        self.client.force_login(self.admin_user)
-
-        response = self.client.post(
-            reverse(
-                'portal_admin:approve_employer',
-                args=[self.employer.pk]
-            )
-        )
-
-        self.employer.refresh_from_db()
-
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(
-            self.employer.status,
-            'approved'
-        )
-
-    # ======================================
-    # 6. REJECT EMPLOYER TEST
-    # ======================================
-
-    def test_reject_employer(self):
-        self.client.force_login(self.admin_user)
-
-        response = self.client.post(
-            reverse(
-                'portal_admin:reject_employer',
-                args=[self.employer.pk]
-            )
-        )
-
-        self.employer.refresh_from_db()
-
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(
-            self.employer.status,
-            'rejected'
-        )
-
-    # ======================================
-    # 7. JOB POSTINGS PAGE TEST
-    # ======================================
-
-    def test_jobs_page(self):
-        self.client.force_login(self.admin_user)
-
-        response = self.client.get(
-            reverse('portal_admin:jobs')
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-    # ======================================
-    # 8. REPORTS PAGE TEST
-    # ======================================
-
-    def test_reports_page(self):
-        self.client.force_login(self.admin_user)
-
-        response = self.client.get(
-            reverse('portal_admin:reports')
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-    # ======================================
-    # 9. GUEST ACCESS SECURITY TEST
-    # ======================================
-
-    def test_guest_cannot_access_jobs(self):
-        response = self.client.get(
-            reverse('portal_admin:jobs')
-        )
-
-        self.assertEqual(response.status_code, 302)
-
-    # ======================================
-    # 10. NORMAL USER SECURITY TEST
-    # ======================================
 
     def test_normal_user_cannot_access_users(self):
         self.client.force_login(self.normal_user)
 
         response = self.client.get(
-            reverse('portal_admin:users')
+            reverse("portal_admin:users")
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_guest_cannot_access_jobs(self):
+        response = self.client.get(
+            reverse("portal_admin:jobs")
+        )
+        self.assertEqual(response.status_code, 302)
+
+    # Category management
+
+    def test_category_list(self):
+        self.client.force_login(self.admin_user)
+
+        response = self.client.get(
+            reverse("portal_admin:categories")
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_add_category(self):
+        self.client.force_login(self.admin_user)
+
+        response = self.client.post(
+            reverse("portal_admin:category_add"),
+            {
+                "name": "Finance",
+                "description": "Finance jobs"
+            }
         )
 
         self.assertEqual(response.status_code, 302)
 
-    # ======================================
-    # 11. EMPLOYER APPROVAL SECURITY TEST
-    # ======================================
+        self.assertTrue(
+            JobCategory.objects.filter(
+                name="Finance"
+            ).exists()
+        )
 
-    def test_employer_approval_requires_post(self):
+    def test_edit_category(self):
         self.client.force_login(self.admin_user)
 
-        response = self.client.get(
+        response = self.client.post(
             reverse(
-                'portal_admin:approve_employer',
-                args=[self.employer.pk]
+                "portal_admin:category_edit",
+                args=[self.category.pk]
+            ),
+            {
+                "name": "Software Development",
+                "description": "Updated category"
+            }
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.category.refresh_from_db()
+
+        self.assertEqual(
+            self.category.name,
+            "Software Development"
+        )
+
+    def test_delete_category(self):
+        self.client.force_login(self.admin_user)
+
+        response = self.client.post(
+            reverse(
+                "portal_admin:category_delete",
+                args=[self.category.pk]
             )
         )
 
-        self.assertEqual(response.status_code, 405)
+        self.assertEqual(response.status_code, 302)
 
-        self.employer.refresh_from_db()
-
-        self.assertEqual(
-            self.employer.status,
-            'pending'
+        self.assertFalse(
+            JobCategory.objects.filter(
+                pk=self.category.pk
+            ).exists()
         )
-
-    # ======================================
-    # 12. CATEGORY DELETE SECURITY TEST
-    # ======================================
 
     def test_category_delete_requires_post(self):
         self.client.force_login(self.admin_user)
 
         response = self.client.get(
             reverse(
-                'portal_admin:category_delete',
+                "portal_admin:category_delete",
                 args=[self.category.pk]
             )
         )
@@ -220,137 +203,104 @@ class AdminModuleTests(TestCase):
             ).exists()
         )
 
-    # ==================================
-    # CATEGORY ADD TEST
-    # ==================================
+    # Employer management
 
-    def test_add_category(self):
-        self.client.force_login(self.admin_user)
-
-        response = self.client.post(
-            reverse('portal_admin:category_add'),
-            {
-                'name': 'Java Developer',
-                'description': 'Java development jobs'
-            }
-        )
-
-        self.assertEqual(response.status_code, 302)
-
-        self.assertTrue(
-            JobCategory.objects.filter(
-                name='Java Developer'
-            ).exists()
-        )
-
-    # ==================================
-    # CATEGORY EDIT TEST
-    # ==================================
-
-    def test_edit_category(self):
+    def test_approve_employer(self):
         self.client.force_login(self.admin_user)
 
         response = self.client.post(
             reverse(
-                'portal_admin:category_edit',
-                args=[self.category.pk]
-            ),
-            {
-                'name': 'Senior Python Developer',
-                'description': 'Updated description'
-            }
-        )
-
-        self.assertEqual(response.status_code, 302)
-
-        self.category.refresh_from_db()
-        self.assertEqual(
-            self.category.name,
-            'Senior Python Developer'
-        )
-
-    # ==================================
-    # CATEGORY DELETE TEST
-    # ==================================
-
-    def test_delete_category(self):
-        self.client.force_login(self.admin_user)
-
-        category_id = self.category.pk
-
-        response = self.client.post(
-            reverse(
-                'portal_admin:category_delete',
-                args=[category_id]
+                "portal_admin:approve_employer",
+                args=[self.employer.pk]
             )
         )
 
         self.assertEqual(response.status_code, 302)
 
-        self.assertFalse(
-            JobCategory.objects.filter(
-                pk=category_id
-            ).exists()
+        self.employer.refresh_from_db()
+
+        self.assertTrue(self.employer.is_approved)
+        self.assertFalse(self.employer.is_rejected)
+
+    def test_reject_employer(self):
+        self.client.force_login(self.admin_user)
+
+        response = self.client.post(
+            reverse(
+                "portal_admin:reject_employer",
+                args=[self.employer.pk]
+            )
         )
 
-    # ==================================
-    # JOB ADD TEST
-    # ==================================
+        self.assertEqual(response.status_code, 302)
+
+        self.employer.refresh_from_db()
+
+        self.assertFalse(self.employer.is_approved)
+        self.assertTrue(self.employer.is_rejected)
+
+    def test_employer_approval_requires_post(self):
+        self.client.force_login(self.admin_user)
+
+        response = self.client.get(
+            reverse(
+                "portal_admin:approve_employer",
+                args=[self.employer.pk]
+            )
+        )
+
+        self.assertEqual(response.status_code, 405)
+
+        self.employer.refresh_from_db()
+
+        self.assertFalse(self.employer.is_approved)
+        self.assertFalse(self.employer.is_rejected)
+
+    # Job management
+
+    def test_jobs_page(self):
+        self.client.force_login(self.admin_user)
+
+        response = self.client.get(
+            reverse("portal_admin:jobs")
+        )
+
+        self.assertEqual(response.status_code, 200)
 
     def test_add_job(self):
         self.client.force_login(self.admin_user)
 
+        self.employer.is_approved = True
+        self.employer.save()
+
         response = self.client.post(
-            reverse('portal_admin:job_add'),
-            {
-                'title': 'Django Developer',
-                'employer': self.employer.pk,
-                'category': self.category.pk,
-                'location': 'Pune',
-                'salary': '40000',
-                'description': 'Django development',
-                'status': 'active'
-            }
+            reverse("portal_admin:job_add"),
+            self.job_data()
         )
 
         self.assertEqual(response.status_code, 302)
 
         self.assertTrue(
-            JobPosting.objects.filter(
-                title='Django Developer'
+            Job.objects.filter(
+                title="Django Developer",
+                employer=self.employer
             ).exists()
         )
-
-    # ==================================
-    # JOB EDIT TEST
-    # ==================================
 
     def test_edit_job(self):
         self.client.force_login(self.admin_user)
 
-        job = JobPosting.objects.create(
-            title='Python Developer',
-            employer=self.employer,
-            category=self.category,
-            location='Pune',
-            description='Python development',
-            status='active'
-        )
+        self.employer.is_approved = True
+        self.employer.save()
+
+        job = self.create_job()
 
         response = self.client.post(
             reverse(
-                'portal_admin:job_edit',
+                "portal_admin:job_edit",
                 args=[job.pk]
             ),
-            {
-                'title': 'Senior Python Developer',
-                'employer': self.employer.pk,
-                'category': self.category.pk,
-                'location': 'Mumbai',
-                'salary': '60000',
-                'description': 'Updated job',
-                'status': 'active'
-            }
+            self.job_data("Senior Python Developer")
         )
 
         self.assertEqual(response.status_code, 302)
@@ -359,29 +309,18 @@ class AdminModuleTests(TestCase):
 
         self.assertEqual(
             job.title,
-            'Senior Python Developer'
+            "Senior Python Developer"
         )
-
-    # ==================================
-    # JOB DELETE TEST
-    # ==================================
 
     def test_delete_job(self):
         self.client.force_login(self.admin_user)
 
-        job = JobPosting.objects.create(
-            title='Test Job',
-            employer=self.employer,
-            category=self.category,
-            location='Pune',
-            description='Test description'
-        )
-
+        job = self.create_job()
         job_id = job.pk
 
         response = self.client.post(
             reverse(
-                'portal_admin:job_delete',
+                "portal_admin:job_delete",
                 args=[job_id]
             )
         )
@@ -389,8 +328,56 @@ class AdminModuleTests(TestCase):
         self.assertEqual(response.status_code, 302)
 
         self.assertFalse(
-            JobPosting.objects.filter(
-                pk=job_id
-            ).exists()
+            Job.objects.filter(pk=job_id).exists()
         )
 
+    def test_close_job(self):
+        self.client.force_login(self.admin_user)
+
+        job = self.create_job()
+
+        response = self.client.post(
+            reverse(
+                "portal_admin:job_change_status",
+                args=[job.pk]
+            ),
+            {"status": "closed"}
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        job.refresh_from_db()
+
+        self.assertEqual(job.status, "closed")
+
+    def test_activate_job(self):
+        self.client.force_login(self.admin_user)
+
+        job = self.create_job()
+        job.status = "closed"
+        job.save()
+
+        response = self.client.post(
+            reverse(
+                "portal_admin:job_change_status",
+                args=[job.pk]
+            ),
+            {"status": "active"}
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        job.refresh_from_db()
+
+        self.assertEqual(job.status, "active")
+
+    # Reports
+
+    def test_reports_page(self):
+        self.client.force_login(self.admin_user)
+
+        response = self.client.get(
+            reverse("portal_admin:reports")
+        )
+
+        self.assertEqual(response.status_code, 200)

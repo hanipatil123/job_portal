@@ -1,1 +1,193 @@
-{% extends 'portal_admin/base.html' %}{% block content %}<div class="page-heading"><div><div class="eyebrow">PLATFORM MANAGEMENT</div><h1>Employers</h1><p>Review and manage company registrations.</p></div></div><div class="card table-card"><div class="section-title"><h2>Employer directory</h2><span class="pill">Approval management</span></div><div class="table-responsive"><table class="admin-table"><thead><tr><th>Company</th><th>Email</th><th>Status</th><th>Registered</th><th>Actions</th></tr></thead><tbody>{% for employer in employers %}<tr><td><strong>{{ employer.company_name }}</strong></td><td>{{ employer.email }}</td><td><span class="pill {% if employer.status == 'approved' %}pill-success{% elif employer.status == 'pending' %}pill-warning{% else %}pill-muted{% endif %}">{{ employer.get_status_display }}</span></td><td>{{ employer.created_at|date:'d M Y' }}</td><td class="actions">{% if employer.status != 'approved' %}<form method="post" action="{% url 'portal_admin:approve_employer' employer.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit">Approve</button></form>{% endif %}{% if employer.status != 'rejected' %}<form method="post" action="{% url 'portal_admin:reject_employer' employer.pk %}">{% csrf_token %}<button class="btn btn-sm btn-danger" type="submit">Reject</button></form>{% endif %}</td></tr>{% empty %}<tr><td colspan="5" class="empty-state">No employers registered yet.</td></tr>{% endfor %}</tbody></table></div></div>{% endblock %}
+
+{% extends 'portal_admin/base.html' %}
+
+{% block content %}
+
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">PLATFORM MANAGEMENT</div>
+        <h1>Employers</h1>
+        <p>Review and manage company registrations.</p>
+    </div>
+</div>
+
+<div class="card table-card">
+
+    <div class="section-title">
+        <h2>Employer directory</h2>
+        <span class="pill">Approval management</span>
+    </div>
+
+    <div class="table-responsive">
+
+        <table class="admin-table">
+
+            <thead>
+                <tr>
+                    <th>Company</th>
+                    <th>Email</th>
+                    <th>Status</th>
+                    <th>Registered</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for employer in employers %}
+
+                <tr>
+
+                    <!-- COMPANY NAME -->
+                    <td>
+                        <strong>{{ employer.company_name }}</strong>
+                    </td>
+
+                    <!-- COMPANY EMAIL -->
+                    <td>{{ employer.company_email }}</td>
+
+                    <!-- EMPLOYER STATUS -->
+                    <td>
+
+                        {% if employer.is_approved %}
+
+                            <span class="pill"
+                                  style="background:#dff7e9;
+                                         color:#008765;">
+                                Approved
+                            </span>
+
+                        {% elif employer.is_rejected %}
+
+                            <span class="pill"
+                                  style="background:#ffe1e1;
+                                         color:#d11a1a;">
+                                Rejected
+                            </span>
+
+                        {% else %}
+
+                            <span class="pill"
+                                  style="background:#fff3d7;
+                                         color:#a36a00;">
+                                Pending
+                            </span>
+
+                        {% endif %}
+
+                    </td>
+
+                    <!-- REGISTRATION DATE -->
+                    <td>
+                        {{ employer.user.date_joined|date:"d M Y" }}
+                    </td>
+
+                    <!-- ACTION BUTTONS -->
+                    <td class="actions">
+
+                        {% if employer.is_approved %}
+
+                            <!-- REVOKE APPROVAL -->
+                            <form method="POST"
+                                  action="{% url 'portal_admin:reject_employer' employer.pk %}">
+                                {% csrf_token %}
+
+                                <button type="submit"
+                                        class="btn btn-sm btn-danger"
+                                        style="background:#fff0f0;
+                                               color:#d11a1a;
+                                               border:1px solid #f5caca;
+                                               padding:9px 14px;
+                                               border-radius:8px;
+                                               cursor:pointer;">
+                                    Revoke Approval
+                                </button>
+                            </form>
+
+                        {% elif employer.is_rejected %}
+
+                            <!-- APPROVE REJECTED EMPLOYER -->
+                            <form method="POST"
+                                  action="{% url 'portal_admin:approve_employer' employer.pk %}">
+                                {% csrf_token %}
+
+                                <button type="submit"
+                                        class="btn btn-sm btn-primary"
+                                        style="background:#008765;
+                                               color:white;
+                                               border:none;
+                                               padding:9px 14px;
+                                               border-radius:8px;
+                                               cursor:pointer;">
+                                    Approve
+                                </button>
+                            </form>
+
+                        {% else %}
+
+                            <!-- PENDING EMPLOYER -->
+                            <div style="display:flex;
+                                        gap:8px;
+                                        flex-wrap:wrap;">
+
+                                <form method="POST"
+                                      action="{% url 'portal_admin:approve_employer' employer.pk %}">
+                                    {% csrf_token %}
+
+                                    <button type="submit"
+                                            class="btn btn-sm btn-primary"
+                                            style="background:#008765;
+                                                   color:white;
+                                                   border:none;
+                                                   padding:9px 14px;
+                                                   border-radius:8px;
+                                                   cursor:pointer;">
+                                        Approve
+                                    </button>
+                                </form>
+
+                                <form method="POST"
+                                      action="{% url 'portal_admin:reject_employer' employer.pk %}">
+                                    {% csrf_token %}
+
+                                    <button type="submit"
+                                            class="btn btn-sm btn-danger"
+                                            style="background:#fff0f0;
+                                                   color:#d11a1a;
+                                                   border:1px solid #f5caca;
+                                                   padding:9px 14px;
+                                                   border-radius:8px;
+                                                   cursor:pointer;">
+                                        Reject
+                                    </button>
+                                </form>
+
+                            </div>
+
+                        {% endif %}
+
+                    </td>
+
+                </tr>
+
+                {% empty %}
+
+                <tr>
+                    <td colspan="5"
+                        style="text-align:center;
+                               padding:25px;">
+                        No employers registered yet.
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endblock %}

@@ -48,20 +48,24 @@ Job Applicants | CareerConnect
 
                     <tr>
 
+                        <!-- CANDIDATE NAME -->
                         <td>
                             <strong>
                                 {{ application.applicant.username }}
                             </strong>
                         </td>
 
+                        <!-- CANDIDATE EMAIL -->
                         <td>
-                            {{ application.applicant.email }}
+                            {{ application.applicant.email|default:"Not provided" }}
                         </td>
 
+                        <!-- APPLICATION DATE -->
                         <td>
                             {{ application.applied_at|date:"d M Y" }}
                         </td>
 
+                        <!-- RESUME -->
                         <td>
 
                             {% if application.resume %}
@@ -81,6 +85,7 @@ Job Applicants | CareerConnect
 
                         </td>
 
+                        <!-- APPLICATION STATUS -->
                         <td>
 
                             <span class="status-badge status-{{ application.status }}">
@@ -89,30 +94,55 @@ Job Applicants | CareerConnect
 
                         </td>
 
+                        <!-- ACTION BUTTONS -->
                         <td>
 
                             <div class="action-group">
 
+                                <!-- SHORTLIST BUTTON -->
                                 <form method="POST"
-                                      action="{% url 'employer:update_status' application.pk 'shortlisted' %}">
+                                      action="{% url 'employer:update_status' application.pk %}">
 
                                     {% csrf_token %}
 
+                                    <input type="hidden"
+                                           name="status"
+                                           value="shortlisted">
+
                                     <button type="submit"
-                                            class="small-btn success-btn">
-                                        Shortlist
+                                            class="small-btn success-btn"
+                                            {% if application.status == 'shortlisted' %}disabled{% endif %}>
+
+                                        {% if application.status == 'shortlisted' %}
+                                            Shortlisted
+                                        {% else %}
+                                            Shortlist
+                                        {% endif %}
+
                                     </button>
 
                                 </form>
 
+                                <!-- REJECT BUTTON -->
                                 <form method="POST"
-                                      action="{% url 'employer:update_status' application.pk 'rejected' %}">
+                                      action="{% url 'employer:update_status' application.pk %}">
 
                                     {% csrf_token %}
 
+                                    <input type="hidden"
+                                           name="status"
+                                           value="rejected">
+
                                     <button type="submit"
-                                            class="small-btn danger-btn">
-                                        Reject
+                                            class="small-btn danger-btn"
+                                            {% if application.status == 'rejected' %}disabled{% endif %}>
+
+                                        {% if application.status == 'rejected' %}
+                                            Rejected
+                                        {% else %}
+                                            Reject
+                                        {% endif %}
+
                                     </button>
 
                                 </form>
@@ -126,15 +156,11 @@ Job Applicants | CareerConnect
                     {% empty %}
 
                     <tr>
-
                         <td colspan="6"
                             class="empty-state">
-
                             No candidates have applied
                             for this job yet.
-
                         </td>
-
                     </tr>
 
                     {% endfor %}
