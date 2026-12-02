@@ -381,3 +381,89 @@ class AdminModuleTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+
+    # Issue #10: AI-assisted regression tests
+
+    def test_admin_login_with_valid_credentials(self):
+        response = self.client.post(reverse("portal_admin:login"), {
+            "username": self.admin_user.username,
+            "password": "TestPass123!",
+        })
+        self.assertRedirects(response, reverse("portal_admin:dashboard"))
+        self.assertEqual(self.client.session.get("_auth_user_id"),
+                         str(self.admin_user.pk))
+
+    def test_admin_login_rejects_non_staff_credentials(self):
+        response = self.client.post(reverse("portal_admin:login"), {
+            "username": self.normal_user.username,
+            "password": "TestPass123!",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["error"],
+                         "Invalid credentials or admin access denied.")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_admin_logout_requires_post(self):
+        self.client.force_login(self.admin_user)
+        url = reverse("portal_admin:logout")
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertIn("_auth_user_id", self.client.session)
+        self.assertRedirects(self.client.post(url), reverse("portal_admin:login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_non_staff_cannot_create_category(self):
+        self.client.force_login(self.normal_user)
+        response = self.client.post(reverse("portal_admin:category_add"), {
+            "name": "Unauthorized Category", "description": "Test",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(JobCategory.objects.filter(name="Unauthorized Category").exists())
+
+    def test_guest_cannot_delete_category(self):
+        response = self.client.post(reverse("portal_admin:category_delete", args=[self.category.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(JobCategory.objects.filter(pk=self.category.pk).exists())
+
+    def test_employer_cannot_approve_own_profile(self):
+        self.client.force_login(self.employer_user)
+        response = self.client.post(reverse("portal_admin:approve_employer", args=[self.employer.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.employer.refresh_from_db()
+        self.assertFalse(self.employer.is_approved)
+        self.assertFalse(self.employer.is_rejected)
+
+    def test_non_staff_cannot_delete_job(self):
+        job = self.create_job()
+        self.client.force_login(self.normal_user)
+        response = self.client.post(reverse("portal_admin:job_delete", args=[job.pk]))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Job.objects.filter(pk=job.pk).exists())
+
+    def test_invalid_job_status_does_not_change_job(self):
+        job = self.create_job()
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:job_change_status", args=[job.pk]),
+                                    {"status": "invalid-status"})
+        self.assertRedirects(response, reverse("portal_admin:jobs"))
+        job.refresh_from_db()
+        self.assertEqual(job.status, "active")
+
+    def test_approval_after_rejection_clears_rejected_flag(self):
+        self.employer.is_rejected = True
+        self.employer.save(update_fields=["is_rejected"])
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:approve_employer", args=[self.employer.pk]))
+        self.assertRedirects(response, reverse("portal_admin:employers"))
+        self.employer.refresh_from_db()
+        self.assertTrue(self.employer.is_approved)
+        self.assertFalse(self.employer.is_rejected)
+
+    def test_rejection_after_approval_clears_approved_flag(self):
+        self.employer.is_approved = True
+        self.employer.save(update_fields=["is_approved"])
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse("portal_admin:reject_employer", args=[self.employer.pk]))
+        self.assertRedirects(response, reverse("portal_admin:employers"))
+        self.employer.refresh_from_db()
+        self.assertFalse(self.employer.is_approved)
+        self.assertTrue(self.employer.is_rejected)
